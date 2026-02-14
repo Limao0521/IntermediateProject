@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Clasificador de Movimientos - Edge Impulse</title>
+    <style>
+        :root {
+            --primary: #6C63FF;
+            --primary-dark: #5A52D5;
+            --bg: #0f0f1a;
+            --card-bg: #1a1a2e;
+            --card-border: #2a2a4a;
+            --text: #e0e0e0;
+            --text-muted: #888;
+            --success: #00c853;
+            --warning: #ff9100;
+            --danger: #ff1744;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-x: hidden;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 600px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            text-align: center;
+            background: linear-gradient(135deg, var(--primary), #ff6584);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-top: 12px;
+        }
+
+        .subtitle {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            text-align: center;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 20px;
+            width: 100%;
+        }
+
+        /* Status indicator */
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85rem;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--danger);
+            transition: background 0.3s;
+        }
+
+        .status-dot.ready {
+            background: var(--success);
+        }
+
+        .status-dot.recording {
+            background: var(--warning);
+            animation: pulse 0.6s infinite alternate;
+        }
+
+        @keyframes pulse {
+            from { opacity: 1; transform: scale(1); }
+            to { opacity: 0.5; transform: scale(1.3); }
+        }
+
+        /* Accelerometer display */
+        .accel-display {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        .accel-axis {
+            text-align: center;
+            padding: 10px;
+            background: rgba(108, 99, 255, 0.1);
+            border-radius: 10px;
+        }
+
+        .accel-axis .label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .accel-axis .value {
+            font-size: 1.3rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            margin-top: 4px;
+        }
+
+        .axis-x .value { color: #ff6584; }
+        .axis-y .value { color: #6C63FF; }
+        .axis-z .value { color: #00c853; }
+
+        /* Result display */
+        .result-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .result-icon {
+            width: 140px;
+            height: 140px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 4rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, rgba(108,99,255,0.15), rgba(255,101,132,0.15));
+            border: 2px solid var(--card-border);
+            border-radius: 24px;
+            transition: all 0.4s ease;
+            position: relative;
+        }
+
+        .result-icon.classified {
+            border-color: var(--primary);
+            box-shadow: 0 0 30px rgba(108, 99, 255, 0.3);
+        }
+
+        .result-icon svg {
+            width: 90px;
+            height: 90px;
+        }
+
+        .result-label {
+            font-size: 1.6rem;
+            font-weight: 700;
+            text-align: center;
+        }
+
+        .confidence-bar-container {
+            width: 100%;
+            max-width: 300px;
+        }
+
+        .confidence-bar-bg {
+            width: 100%;
+            height: 8px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .confidence-bar-fill {
+            height: 100%;
+            border-radius: 4px;
+            background: linear-gradient(90deg, var(--primary), #ff6584);
+            transition: width 0.4s ease;
+            width: 0%;
+        }
+
+        .confidence-text {
+            text-align: center;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        /* All results breakdown */
+        .all-results {
+            width: 100%;
+            margin-top: 8px;
+        }
+
+        .result-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .result-row:last-child {
+            border-bottom: none;
+        }
+
+        .result-row .name {
+            font-size: 0.85rem;
+            min-width: 80px;
+        }
+
+        .result-row .bar-wrap {
+            flex: 1;
+            margin: 0 12px;
+            height: 6px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .result-row .bar-inner {
+            height: 100%;
+            border-radius: 3px;
+            background: var(--primary);
+            transition: width 0.4s ease;
+        }
+
+        .result-row .pct {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            min-width: 45px;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Buttons */
+        .btn-group {
+            display: flex;
+            gap: 12px;
+            width: 100%;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 14px 20px;
+            border: none;
+            border-radius: 12px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .btn:active {
+            transform: scale(0.97);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            color: white;
+        }
+
+        .btn-primary:hover {
+            box-shadow: 0 4px 20px rgba(108, 99, 255, 0.4);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        .btn-secondary {
+            background: rgba(255,255,255,0.08);
+            color: var(--text);
+            border: 1px solid var(--card-border);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255,255,255,0.12);
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #ff1744, #d50000);
+            color: white;
+        }
+
+        /* Progress bar for recording */
+        .progress-container {
+            width: 100%;
+            margin-top: 8px;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 6px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--warning);
+            border-radius: 3px;
+            transition: width 0.1s linear;
+            width: 0%;
+        }
+
+        .progress-text {
+            text-align: center;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        /* Settings */
+        .settings-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 0;
+        }
+
+        .settings-row label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .settings-row select, .settings-row input {
+            background: var(--bg);
+            color: var(--text);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 0.85rem;
+        }
+
+        /* Notification */
+        .notification {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-100px);
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 12px 24px;
+            font-size: 0.9rem;
+            z-index: 100;
+            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+        }
+
+        .notification.show {
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* History */
+        .history-list {
+            max-height: 200px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: var(--card-border) transparent;
+        }
+
+        .history-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            font-size: 0.85rem;
+        }
+
+        .history-item .h-label {
+            font-weight: 600;
+        }
+
+        .history-item .h-conf {
+            color: var(--text-muted);
+        }
+
+        .history-item .h-time {
+            color: var(--text-muted);
+            font-size: 0.75rem;
+        }
+
+        .empty-state {
+            text-align: center;
+            color: var(--text-muted);
+            padding: 20px;
+            font-size: 0.85rem;
+        }
+
+        /* Responsive adjustments */
+        @media (min-width: 768px) {
+            .container {
+                padding: 24px;
+                gap: 20px;
+            }
+
+            h1 {
+                font-size: 2rem;
+            }
+
+            .result-icon {
+                width: 180px;
+                height: 180px;
+                font-size: 5rem;
+            }
+
+            .result-icon svg {
+                width: 110px;
+                height: 110px;
+            }
+
+            .btn {
+                padding: 16px 24px;
+            }
+        }
+
+        /* Landscape on mobile */
+        @media (max-height: 500px) and (orientation: landscape) {
+            .result-icon {
+                width: 100px;
+                height: 100px;
+                font-size: 3rem;
+            }
+            .result-icon svg {
+                width: 60px;
+                height: 60px;
+            }
+        }
+
+        .permission-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+        }
+
+        .permission-modal {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 20px;
+            padding: 32px 24px;
+            max-width: 400px;
+            width: 90%;
+            text-align: center;
+        }
+
+        .permission-modal h2 {
+            margin-bottom: 12px;
+        }
+
+        .permission-modal p {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            margin-bottom: 20px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* Animation for result */
+        @keyframes resultPop {
+            0% { transform: scale(0.8); opacity: 0; }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .result-pop {
+            animation: resultPop 0.4s ease-out;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Permission overlay (for iOS devices that need user gesture for accelerometer) -->
+<div id="permissionOverlay" class="permission-overlay hidden">
+    <div class="permission-modal">
+        <h2 id="permModalTitle">Permiso de Acelerómetro</h2>
+        <p id="permModalText">Esta aplicación necesita acceso al acelerómetro de tu iPhone para clasificar movimientos de números y figuras.</p>
+        <div style="display: flex; gap: 10px; flex-direction: column;">
+            <button class="btn btn-primary" id="grantPermissionBtn" style="width: 100%;">
+                Permitir Acceso
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Notification -->
+<div id="notification" class="notification"></div>
+
+<div class="container">
+    <h1>Clasificador de Movimientos</h1>
+    <p class="subtitle">Usa el acelerómetro para dibujar números (1-5) y figuras en el aire</p>
+
+    <!-- Status Card -->
+    <div class="card">
+        <div class="status-bar">
+            <div class="status-dot" id="statusDot"></div>
+            <span id="statusText">Cargando modelo...</span>
+        </div>
+        <div class="accel-display">
+            <div class="accel-axis axis-x">
+                <div class="label">Eje X</div>
+                <div class="value" id="accelX">0.00</div>
+            </div>
+            <div class="accel-axis axis-y">
+                <div class="label">Eje Y</div>
+                <div class="value" id="accelY">0.00</div>
+            </div>
+            <div class="accel-axis axis-z">
+                <div class="label">Eje Z</div>
+                <div class="value" id="accelZ">0.00</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="btn-group">
+        <button class="btn btn-primary" id="recordBtn" disabled>
+            <span id="recordBtnIcon">&#9679;</span>
+            <span id="recordBtnText">Grabar</span>
+        </button>
+        <button class="btn btn-secondary" id="resetBtn">
+            Reiniciar
+        </button>
+    </div>
+
+    <!-- Recording progress -->
+    <div class="card hidden" id="progressCard">
+        <div class="progress-container">
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div class="progress-text" id="progressText">Grabando... 0%</div>
+        </div>
+    </div>
+
+    <!-- Result Card -->
+    <div class="card hidden" id="resultCard">
+        <div class="result-area">
+            <div class="result-icon" id="resultIcon">?</div>
+            <div class="result-label" id="resultLabel">-</div>
+            <div class="confidence-bar-container">
+                <div class="confidence-bar-bg">
+                    <div class="confidence-bar-fill" id="confidenceFill"></div>
+                </div>
+                <div class="confidence-text" id="confidenceText">Confianza: -</div>
+            </div>
+        </div>
+        <div class="all-results" id="allResults"></div>
+    </div>
+
+    <!-- Settings -->
+    <div class="card">
+        <div class="settings-row">
+            <label>Duración de grabación</label>
+            <select id="durationSelect">
+                <option value="1000">1 segundo</option>
+                <option value="2000" selected>2 segundos</option>
+                <option value="3000">3 segundos</option>
+                <option value="5000">5 segundos</option>
+            </select>
+        </div>
+        <div class="settings-row">
+            <label>Frecuencia (Hz)</label>
+            <select id="freqSelect">
+                <option value="50">50 Hz</option>
+                <option value="62.5" selected>62.5 Hz</option>
+                <option value="100">100 Hz</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- History -->
+    <div class="card">
+        <h3 style="font-size: 0.95rem; margin-bottom: 10px;">Historial</h3>
+        <div class="history-list" id="historyList">
+            <div class="empty-state">Aún no hay clasificaciones</div>
+        </div>
+        <button class="btn btn-secondary" id="clearHistoryBtn" style="margin-top: 10px; font-size: 0.8rem; padding: 8px;">
+            Limpiar historial
+        </button>
+    </div>
+</div>
+
+<script src="edge-impulse-standalone.js"></script>
+<script src="run-impulse.js"></script>
+<script>
+(function() {
+    // ===== Elements =====
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const accelX = document.getElementById('accelX');
+    const accelY = document.getElementById('accelY');
+    const accelZ = document.getElementById('accelZ');
+    const recordBtn = document.getElementById('recordBtn');
+    const recordBtnText = document.getElementById('recordBtnText');
+    const recordBtnIcon = document.getElementById('recordBtnIcon');
+    const resetBtn = document.getElementById('resetBtn');
+    const progressCard = document.getElementById('progressCard');
+    const progressFill = document.getElementById('progressFill');
+    const progressText = document.getElementById('progressText');
+    const resultCard = document.getElementById('resultCard');
+    const resultIcon = document.getElementById('resultIcon');
+    const resultLabel = document.getElementById('resultLabel');
+    const confidenceFill = document.getElementById('confidenceFill');
+    const confidenceText = document.getElementById('confidenceText');
+    const allResults = document.getElementById('allResults');
+    const durationSelect = document.getElementById('durationSelect');
+    const freqSelect = document.getElementById('freqSelect');
+    const historyList = document.getElementById('historyList');
+    const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+    const permissionOverlay = document.getElementById('permissionOverlay');
+    const grantPermissionBtn = document.getElementById('grantPermissionBtn');
+    const permModalTitle = document.getElementById('permModalTitle');
+    const permModalText = document.getElementById('permModalText');
+    const notification = document.getElementById('notification');
+
+    // ===== State =====
+    let classifier = null;
+    let isRecording = false;
+    let recordedData = [];
+    let currentAccel = { x: 0, y: 0, z: 0 };
+    let accelAvailable = false;
+    let recordingTimer = null;
+    let recordingStart = 0;
+    let history = [];
+    let samplingInterval = null;
+
+    // ===== SVG icons for figures =====
+    const figureIcons = {
+        'circulo': `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="none" stroke="#6C63FF" stroke-width="6"/></svg>`,
+        'circle': `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="none" stroke="#6C63FF" stroke-width="6"/></svg>`,
+        'cuadrado': `<svg viewBox="0 0 100 100"><rect x="15" y="15" width="70" height="70" fill="none" stroke="#ff6584" stroke-width="6"/></svg>`,
+        'square': `<svg viewBox="0 0 100 100"><rect x="15" y="15" width="70" height="70" fill="none" stroke="#ff6584" stroke-width="6"/></svg>`,
+        'triangulo': `<svg viewBox="0 0 100 100"><polygon points="50,10 90,85 10,85" fill="none" stroke="#00c853" stroke-width="6"/></svg>`,
+        'triangle': `<svg viewBox="0 0 100 100"><polygon points="50,10 90,85 10,85" fill="none" stroke="#00c853" stroke-width="6"/></svg>`,
+        'estrella': `<svg viewBox="0 0 100 100"><polygon points="50,5 61,35 95,35 68,57 79,90 50,70 21,90 32,57 5,35 39,35" fill="none" stroke="#ff9100" stroke-width="5"/></svg>`,
+        'star': `<svg viewBox="0 0 100 100"><polygon points="50,5 61,35 95,35 68,57 79,90 50,70 21,90 32,57 5,35 39,35" fill="none" stroke="#ff9100" stroke-width="5"/></svg>`,
+    };
+
+    const numberLabels = ['1', '2', '3', '4', '5'];
+
+    // ===== Notification =====
+    function showNotification(msg) {
+        notification.textContent = msg;
+        notification.classList.add('show');
+        setTimeout(() => notification.classList.remove('show'), 3000);
+    }
+
+    // ===== Determine what to display for a label =====
+    function getDisplayForLabel(label) {
+        const lower = label.toLowerCase().trim();
+
+        // Check if it's a number
+        for (const n of numberLabels) {
+            if (lower === n || lower === 'numero_' + n || lower === 'number_' + n || lower === 'num' + n) {
+                return { type: 'number', display: n };
+            }
+        }
+
+        // Check if it's a figure
+        for (const [key, svg] of Object.entries(figureIcons)) {
+            if (lower.includes(key)) {
+                return { type: 'figure', display: svg, name: key };
+            }
+        }
+
+        // Fallback - show label as-is (could be a number directly)
+        if (/^\d$/.test(lower)) {
+            return { type: 'number', display: lower };
+        }
+
+        return { type: 'text', display: label };
+    }
+
+    function getLabelDisplayName(label) {
+        const lower = label.toLowerCase().trim();
+        const translations = {
+            'circulo': 'Círculo', 'circle': 'Círculo',
+            'cuadrado': 'Cuadrado', 'square': 'Cuadrado',
+            'triangulo': 'Triángulo', 'triangle': 'Triángulo',
+            'estrella': 'Estrella', 'star': 'Estrella',
+        };
+
+        for (const [key, val] of Object.entries(translations)) {
+            if (lower.includes(key)) return val;
+        }
+
+        return label;
+    }
+
+    // ===== Initialize Classifier =====
+    async function initClassifier() {
+        try {
+            classifier = new EdgeImpulseClassifier();
+            await classifier.init();
+            statusDot.classList.add('ready');
+            statusText.textContent = 'Modelo cargado ✓';
+            recordBtn.disabled = false;
+
+            // Try to get properties for debug
+            try {
+                const props = classifier.getProperties();
+                console.log('Model properties:', props);
+            } catch(e) {
+                console.log('Could not get properties:', e);
+            }
+
+            showNotification('Modelo listo para clasificar');
+        } catch (err) {
+            statusText.textContent = 'Error al cargar modelo';
+            console.error('Init error:', err);
+            showNotification('Error: ' + err.message);
+        }
+    }
+
+    // ===== Accelerometer =====
+    function setupAccelerometer() {
+        // Check if DeviceMotionEvent is available
+        if (!('DeviceMotionEvent' in window)) {
+            statusText.textContent = 'Error: Acelerómetro no disponible';
+            showNotification('❌ Este dispositivo no tiene acelerómetro');
+            return;
+        }
+
+        // iOS 13+ requires permission via user gesture
+        if (typeof DeviceMotionEvent.requestPermission === 'function') {
+            // iOS - show permission request
+            permissionOverlay.classList.remove('hidden');
+            
+            grantPermissionBtn.addEventListener('click', async () => {
+                try {
+                    console.log('Requesting DeviceMotion permission...');
+                    const response = await DeviceMotionEvent.requestPermission();
+                    console.log('Permission response:', response);
+                    
+                    if (response === 'granted') {
+                        permissionOverlay.classList.add('hidden');
+                        startListening();
+                        showNotification('✓ Acelerómetro activado');
+                    } else {
+                        // Permission denied by user
+                        statusText.textContent = 'Permiso denegado por el usuario';
+                        permModalTitle.textContent = 'Permiso Denegado';
+                        permModalText.textContent = 'Para usar el acelerómetro, ve a Configuración > Privacidad > Movimiento y habilita el acceso para Safari.';
+                        grantPermissionBtn.textContent = 'Intentar de Nuevo';
+                        grantPermissionBtn.addEventListener('click', setupAccelerometer);
+                        showNotification('❌ Permiso denegado');
+                    }
+                } catch(e) {
+                    console.error('Permission error:', e);
+                    statusText.textContent = 'Error: ' + e.message;
+                    showNotification('Error: ' + e.message);
+                }
+            });
+        } else {
+            // Android and other devices - try direct access
+            startListening();
+        }
+    }
+
+    function startListening() {
+        console.log('Starting device motion listener...');
+        
+        let dataReceived = false;
+        
+        const motionListener = (event) => {
+            const acc = event.accelerationIncludingGravity;
+            if (acc) {
+                if (!dataReceived) {
+                    console.log('Accelerometer data received:', acc);
+                    dataReceived = true;
+                    statusDot.classList.add('ready');
+                    statusText.textContent = 'Acelerómetro activo ✓';
+                    recordBtn.disabled = false;
+                }
+                
+                currentAccel.x = acc.x || 0;
+                currentAccel.y = acc.y || 0;
+                currentAccel.z = acc.z || 0;
+                accelAvailable = true;
+
+                // Update display
+                accelX.textContent = currentAccel.x.toFixed(2);
+                accelY.textContent = currentAccel.y.toFixed(2);
+                accelZ.textContent = currentAccel.z.toFixed(2);
+            }
+        };
+
+        window.addEventListener('devicemotion', motionListener, true);
+        accelAvailable = true;
+        
+        // Timeout - if no data received after 3 seconds, something is wrong
+        setTimeout(() => {
+            if (!dataReceived) {
+                console.warn('No accelerometer data received after 3 seconds');
+                statusText.textContent = 'Esperando datos del acelerómetro...';
+            }
+        }, 3000);
+    }
+
+    // ===== Recording =====
+    function startRecording() {
+        if (isRecording) return;
+
+        isRecording = true;
+        recordedData = [];
+        recordingStart = Date.now();
+
+        const duration = parseInt(durationSelect.value);
+        const freq = parseFloat(freqSelect.value);
+        const intervalMs = 1000 / freq;
+
+        // UI updates
+        recordBtn.disabled = true;
+        recordBtnText.textContent = 'Grabando...';
+        recordBtnIcon.textContent = '⏺';
+        progressCard.classList.remove('hidden');
+        resultCard.classList.add('hidden');
+        statusDot.classList.remove('ready');
+        statusDot.classList.add('recording');
+        statusText.textContent = 'Grabando movimiento...';
+
+        // Sample accelerometer data at the chosen frequency
+        samplingInterval = setInterval(() => {
+            recordedData.push(currentAccel.x, currentAccel.y, currentAccel.z);
+
+            // Update progress
+            const elapsed = Date.now() - recordingStart;
+            const pct = Math.min(100, (elapsed / duration) * 100);
+            progressFill.style.width = pct + '%';
+            progressText.textContent = `Grabando... ${Math.round(pct)}%`;
+        }, intervalMs);
+
+        // Stop after duration
+        recordingTimer = setTimeout(() => {
+            stopRecording();
+        }, duration);
+    }
+
+    function stopRecording() {
+        if (!isRecording) return;
+
+        isRecording = false;
+        clearInterval(samplingInterval);
+        clearTimeout(recordingTimer);
+
+        // UI updates
+        statusDot.classList.remove('recording');
+        statusDot.classList.add('ready');
+        statusText.textContent = 'Clasificando...';
+        progressFill.style.width = '100%';
+        progressText.textContent = 'Procesando...';
+
+        // Classify
+        setTimeout(() => classifyData(), 100);
+    }
+
+    function classifyData() {
+        if (!classifier) {
+            showNotification('El clasificador no está listo');
+            resetUI();
+            return;
+        }
+
+        if (recordedData.length === 0) {
+            showNotification('No se grabaron datos');
+            resetUI();
+            return;
+        }
+
+        try {
+            console.log('Classifying with', recordedData.length, 'values (' + (recordedData.length / 3) + ' samples)');
+            const result = classifier.classify(recordedData);
+            console.log('Classification result:', result);
+
+            displayResult(result);
+        } catch(err) {
+            console.error('Classification error:', err);
+            showNotification('Error: ' + err.message);
+            resetUI();
+        }
+    }
+
+    // ===== Display Result =====
+    function displayResult(result) {
+        progressCard.classList.add('hidden');
+        resultCard.classList.remove('hidden');
+
+        if (!result.results || result.results.length === 0) {
+            resultIcon.textContent = '?';
+            resultLabel.textContent = 'Sin resultado';
+            resetUI();
+            return;
+        }
+
+        // Find best result
+        let best = result.results[0];
+        for (const r of result.results) {
+            if (r.value > best.value) best = r;
+        }
+
+        const display = getDisplayForLabel(best.label);
+        const confidence = (best.value * 100).toFixed(1);
+
+        // Animate result icon
+        resultIcon.classList.remove('result-pop', 'classified');
+        void resultIcon.offsetWidth; // trigger reflow
+        resultIcon.classList.add('result-pop', 'classified');
+
+        if (display.type === 'figure') {
+            resultIcon.innerHTML = display.display;
+        } else if (display.type === 'number') {
+            resultIcon.innerHTML = `<span style="color:var(--primary)">${display.display}</span>`;
+        } else {
+            resultIcon.innerHTML = `<span style="font-size:2rem;color:var(--primary)">${display.display}</span>`;
+        }
+
+        resultLabel.textContent = getLabelDisplayName(best.label);
+        confidenceFill.style.width = confidence + '%';
+        confidenceText.textContent = `Confianza: ${confidence}%`;
+
+        // All results breakdown
+        allResults.innerHTML = '';
+        const sorted = [...result.results].sort((a, b) => b.value - a.value);
+        for (const r of sorted) {
+            const pct = (r.value * 100).toFixed(1);
+            const row = document.createElement('div');
+            row.className = 'result-row';
+            row.innerHTML = `
+                <span class="name">${getLabelDisplayName(r.label)}</span>
+                <div class="bar-wrap"><div class="bar-inner" style="width: ${pct}%"></div></div>
+                <span class="pct">${pct}%</span>
+            `;
+            allResults.appendChild(row);
+        }
+
+        // Add to history
+        addToHistory(getLabelDisplayName(best.label), confidence);
+
+        // Status
+        statusDot.classList.add('ready');
+        statusText.textContent = 'Modelo listo ✓';
+        recordBtn.disabled = false;
+        recordBtnText.textContent = 'Grabar';
+        recordBtnIcon.textContent = '●';
+    }
+
+    // ===== History =====
+    function addToHistory(label, confidence) {
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        history.unshift({ label, confidence, time: timeStr });
+
+        if (history.length > 20) history.pop();
+
+        renderHistory();
+    }
+
+    function renderHistory() {
+        if (history.length === 0) {
+            historyList.innerHTML = '<div class="empty-state">Aún no hay clasificaciones</div>';
+            return;
+        }
+
+        historyList.innerHTML = history.map(h => `
+            <div class="history-item">
+                <span class="h-label">${h.label}</span>
+                <span class="h-conf">${h.confidence}%</span>
+                <span class="h-time">${h.time}</span>
+            </div>
+        `).join('');
+    }
+
+    // ===== Reset =====
+    function resetUI() {
+        isRecording = false;
+        clearInterval(samplingInterval);
+        clearTimeout(recordingTimer);
+
+        recordBtn.disabled = !classifier;
+        recordBtnText.textContent = 'Grabar';
+        recordBtnIcon.textContent = '●';
+        progressCard.classList.add('hidden');
+        progressFill.style.width = '0%';
+        resultCard.classList.add('hidden');
+
+        if (classifier) {
+            statusDot.classList.add('ready');
+            statusDot.classList.remove('recording');
+            statusText.textContent = 'Modelo listo ✓';
+        }
+    }
+
+    function fullReset() {
+        resetUI();
+        resultIcon.innerHTML = '?';
+        resultIcon.classList.remove('classified');
+        resultLabel.textContent = '-';
+        confidenceFill.style.width = '0%';
+        confidenceText.textContent = 'Confianza: -';
+        allResults.innerHTML = '';
+        recordedData = [];
+    }
+
+    // ===== Event Listeners =====
+    recordBtn.addEventListener('click', () => {
+        if (!isRecording) {
+            startRecording();
+        }
+    });
+
+    resetBtn.addEventListener('click', fullReset);
+
+    clearHistoryBtn.addEventListener('click', () => {
+        history = [];
+        renderHistory();
+        showNotification('Historial limpiado');
+    });
+
+    // ===== Init =====
+    setupAccelerometer();
+    initClassifier();
+})();
+</script>
+</body>
+</html>
